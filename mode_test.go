@@ -12,12 +12,12 @@ func TestParseCompatibilityMode(t *testing.T) {
 	cases := []struct {
 		name  string
 		value sql.NullString
-		want  ob.Mode
+		want  ob.CompatibilityMode
 		fails bool
 	}{
-		{name: "mysql", value: sql.NullString{String: "MYSQL", Valid: true}, want: ob.ModeMySQL},
-		{name: "oracle lower", value: sql.NullString{String: "oracle", Valid: true}, want: ob.ModeOracle},
-		{name: "padded", value: sql.NullString{String: " MySQL ", Valid: true}, want: ob.ModeMySQL},
+		{name: "mysql", value: sql.NullString{String: "MYSQL", Valid: true}, want: ob.CompatibilityModeMySQL},
+		{name: "oracle lower", value: sql.NullString{String: "oracle", Valid: true}, want: ob.CompatibilityModeOracle},
+		{name: "padded", value: sql.NullString{String: " MySQL ", Valid: true}, want: ob.CompatibilityModeMySQL},
 		{name: "null", value: sql.NullString{}, fails: true},
 		{name: "empty", value: sql.NullString{String: "", Valid: true}, fails: true},
 		{name: "unknown", value: sql.NullString{String: "PG", Valid: true}, fails: true},
@@ -48,8 +48,8 @@ func TestProbeConfigForDSNUsesAutoMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("probeConfig: %v", err)
 	}
-	if cfg.Mode != ob.ModeAuto {
-		t.Fatalf("probe mode = %v, want ModeAuto", cfg.Mode)
+	if cfg.CompatibilityMode != ob.CompatibilityModeAuto {
+		t.Fatalf("probe mode = %v, want ModeAuto", cfg.CompatibilityMode)
 	}
 	if !cfg.Session.ParseTime {
 		t.Fatal("probe must enable ParseTime")
@@ -60,7 +60,7 @@ func TestProbeConfigForDSNUsesAutoMode(t *testing.T) {
 }
 
 func TestProbeConfigDoesNotMutateCallerDSNConfig(t *testing.T) {
-	original := ob.Config{Addr: testAddr, User: "u", Mode: ob.ModeAuto}
+	original := ob.Config{Addr: testAddr, User: "u", CompatibilityMode: ob.CompatibilityModeAuto}
 	d := &Dialector{Config: &Config{DSNConfig: &original}}
 	if _, err := d.probeConfig(); err != nil {
 		t.Fatalf("probeConfig: %v", err)
@@ -73,25 +73,25 @@ func TestProbeConfigDoesNotMutateCallerDSNConfig(t *testing.T) {
 func TestResolveModePrecedence(t *testing.T) {
 	cases := []struct {
 		name        string
-		topMode     ob.Mode
-		dsnMode     ob.Mode
+		topMode     ob.CompatibilityMode
+		dsnMode     ob.CompatibilityMode
 		dsnExplicit bool
 		viaConfig   bool
-		want        ob.Mode
+		want        ob.CompatibilityMode
 	}{
-		{name: "default mysql", want: ob.ModeMySQL},
-		{name: "top overrides dsn", topMode: ob.ModeOracle, dsnMode: ob.ModeMySQL, dsnExplicit: true, want: ob.ModeOracle},
-		{name: "dsn explicit wins over default", dsnMode: ob.ModeOracle, dsnExplicit: true, want: ob.ModeOracle},
-		{name: "dsnconfig non-zero", dsnMode: ob.ModeOracle, viaConfig: true, want: ob.ModeOracle},
+		{name: "default mysql", want: ob.CompatibilityModeMySQL},
+		{name: "top overrides dsn", topMode: ob.CompatibilityModeOracle, dsnMode: ob.CompatibilityModeMySQL, dsnExplicit: true, want: ob.CompatibilityModeOracle},
+		{name: "dsn explicit wins over default", dsnMode: ob.CompatibilityModeOracle, dsnExplicit: true, want: ob.CompatibilityModeOracle},
+		{name: "dsnconfig non-zero", dsnMode: ob.CompatibilityModeOracle, viaConfig: true, want: ob.CompatibilityModeOracle},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			d := &Dialector{Config: &Config{Mode: tc.topMode}}
 			if tc.viaConfig {
-				d.DSNConfig = &ob.Config{Mode: tc.dsnMode}
+				d.DSNConfig = &ob.Config{CompatibilityMode: tc.dsnMode}
 			}
-			got, err := d.resolveMode(ob.Config{Mode: tc.dsnMode}, tc.dsnExplicit)
+			got, err := d.resolveMode(ob.Config{CompatibilityMode: tc.dsnMode}, tc.dsnExplicit)
 			if err != nil {
 				t.Fatalf("resolveMode: %v", err)
 			}
@@ -103,7 +103,7 @@ func TestResolveModePrecedence(t *testing.T) {
 }
 
 func TestResolveModeRejectsUnknownMode(t *testing.T) {
-	d := &Dialector{Config: &Config{Mode: ob.Mode(99)}}
+	d := &Dialector{Config: &Config{Mode: ob.CompatibilityMode(99)}}
 	if _, err := d.resolveMode(ob.Config{}, false); !errors.Is(err, ErrInvalidConfiguration) {
 		t.Fatalf("err = %v, want ErrInvalidConfiguration", err)
 	}

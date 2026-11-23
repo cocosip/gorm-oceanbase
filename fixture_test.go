@@ -4,7 +4,7 @@ package oceanbase
 // test files and keeps every test readable as a single scenario.
 const (
 	// testDSNModeMySQL is a well-formed MySQL-mode DSN.
-	testDSNModeMySQL = "oceanbase://u:p@h:2881/db?mode=mysql"
+	testDSNModeMySQL = "oceanbase://u:p@h:2881/db?compatibilityMode=mysql"
 	// testDSNNoMode is a well-formed DSN without an explicit mode.
 	testDSNNoMode = "oceanbase://u:p@h:2881/db"
 	// testOBCEVersion is the version string OceanBase reports on older builds.

@@ -35,7 +35,7 @@ func (d *Dialector) Translate(err error) error {
 		return err
 	}
 	switch d.mode() {
-	case ob.ModeOracle:
+	case ob.CompatibilityModeOracle:
 		switch serverErr.Code {
 		case oracleErrDuplicatedKey:
 			return gorm.ErrDuplicatedKey

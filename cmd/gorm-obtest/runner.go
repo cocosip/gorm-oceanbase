@@ -151,12 +151,12 @@ func connectionConfigs(cfg configuration) ([]oceanbase.Config, error) {
 		if err != nil || parsed.CreateDatabaseIfMissing {
 			return nil, fmt.Errorf("%s: invalid DSN or createDatabaseIfMissing enabled", target.Name)
 		}
-		mode := ob.ModeMySQL
+		mode := ob.CompatibilityModeMySQL
 		if target.Mode == modeOracle {
-			mode = ob.ModeOracle
+			mode = ob.CompatibilityModeOracle
 		}
-		if parsed.Mode != 0 && parsed.Mode != mode {
-			return nil, fmt.Errorf("%s: DSN mode conflicts with target mode", target.Name)
+		if parsed.CompatibilityMode != 0 && parsed.CompatibilityMode != mode {
+			return nil, fmt.Errorf("%s: DSN compatibilityMode conflicts with target mode", target.Name)
 		}
 		parsed.Session.Location = time.UTC
 		timeout, _ := time.ParseDuration(cfg.Timeout)

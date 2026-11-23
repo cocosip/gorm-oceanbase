@@ -60,8 +60,8 @@ type Config struct {
 
 	// Mode overrides the mode from the DSN or DSNConfig. The zero value means
 	// "not specified", which defaults to MySQL. Automatic detection is requested
-	// with the DSN parameter mode=auto only.
-	Mode ob.Mode
+	// with the DSN parameter compatibilityMode=auto only.
+	Mode ob.CompatibilityMode
 
 	// SkipInitializeWithVersion skips the dialect version query. Unknown
 	// versions keep version-gated features disabled; mode resolution still runs.
@@ -98,7 +98,7 @@ type Config struct {
 	DontSupportRenameColumnUnique bool
 
 	// resolvedMode is the concrete mode pinned for this dialector.
-	resolvedMode ob.Mode
+	resolvedMode ob.CompatibilityMode
 	// defaultNowFunc records that the user did not supply a NowFunc.
 	defaultNowFunc bool
 }
@@ -135,7 +135,7 @@ func (d *Dialector) Apply(config *gorm.Config) error {
 // Oracle truncates to microseconds (TIMESTAMP default precision 6).
 func (d *Dialector) nowFunc() func() time.Time {
 	precision := mysqlDatetimePrecision
-	if d.mode() == ob.ModeOracle {
+	if d.mode() == ob.CompatibilityModeOracle {
 		precision = oracleDatetimePrecision
 	} else if d.DefaultDatetimePrecision != nil {
 		precision = *d.DefaultDatetimePrecision
@@ -237,7 +237,7 @@ func (d *Dialector) resolveDriverConfig() (*ob.Config, error) {
 			return nil, err
 		}
 		driverCfg = parsed
-		dsnModeExplicit = dsnHasParam(d.DSN, "mode")
+		dsnModeExplicit = dsnHasParam(d.DSN, "compatibilityMode")
 		dsnParseTimeSet = dsnHasParam(d.DSN, "parseTime")
 		dsnProfileExplicit = dsnHasParam(d.DSN, "compatibleMysqlVersion")
 	case d.DSNConfig != nil:
@@ -258,7 +258,7 @@ func (d *Dialector) resolveDriverConfig() (*ob.Config, error) {
 		return nil, err
 	}
 
-	driverCfg.Mode = mode
+	driverCfg.CompatibilityMode = mode
 	d.resolvedMode = mode
 	if d.Conn != nil {
 		// External pool: the caller owns ParseTime, the MySQL profile and every
@@ -267,7 +267,7 @@ func (d *Dialector) resolveDriverConfig() (*ob.Config, error) {
 	}
 
 	driverCfg.Session.ParseTime = true
-	if mode == ob.ModeMySQL {
+	if mode == ob.CompatibilityModeMySQL {
 		// The MySQL client profile is meaningless for an Oracle tenant.
 		driverCfg.Session.CompatibleMysqlVersion = d.resolveMySQLProfile(driverCfg, dsnProfileExplicit)
 	}
@@ -292,7 +292,7 @@ func (d *Dialector) validateConnectionSources() error {
 	default:
 		return fmt.Errorf("%w: DSN, DSNConfig and Conn are mutually exclusive", ErrInvalidConfiguration)
 	}
-	if d.Conn != nil && d.Mode != ob.ModeMySQL && d.Mode != ob.ModeOracle {
+	if d.Conn != nil && d.Mode != ob.CompatibilityModeMySQL && d.Mode != ob.CompatibilityModeOracle {
 		return fmt.Errorf("%w: an external Conn requires an explicit concrete Mode", ErrInvalidConfiguration)
 	}
 	return nil
@@ -300,9 +300,9 @@ func (d *Dialector) validateConnectionSources() error {
 
 // resolveMode applies the documented precedence:
 // Config.Mode > DSN explicit mode / DSNConfig non-zero mode > MySQL.
-func (d *Dialector) resolveMode(driverCfg ob.Config, dsnModeExplicit bool) (ob.Mode, error) {
+func (d *Dialector) resolveMode(driverCfg ob.Config, dsnModeExplicit bool) (ob.CompatibilityMode, error) {
 	if d.Mode != 0 {
-		if d.Mode != ob.ModeMySQL && d.Mode != ob.ModeOracle {
+		if d.Mode != ob.CompatibilityModeMySQL && d.Mode != ob.CompatibilityModeOracle {
 			return 0, fmt.Errorf("%w: unknown Mode", ErrInvalidConfiguration)
 		}
 		return d.Mode, nil
@@ -311,21 +311,21 @@ func (d *Dialector) resolveMode(driverCfg ob.Config, dsnModeExplicit bool) (ob.M
 		return 0, fmt.Errorf("%w: an external Conn requires an explicit concrete Mode", ErrInvalidConfiguration)
 	}
 	if dsnModeExplicit {
-		if driverCfg.Mode != ob.ModeAuto {
-			return driverCfg.Mode, nil
+		if driverCfg.CompatibilityMode != ob.CompatibilityModeAuto {
+			return driverCfg.CompatibilityMode, nil
 		}
 		return d.probeMode()
 	}
-	if d.DSNConfig != nil && d.DSNConfig.Mode != ob.ModeAuto {
-		return d.DSNConfig.Mode, nil
+	if d.DSNConfig != nil && d.DSNConfig.CompatibilityMode != ob.CompatibilityModeAuto {
+		return d.DSNConfig.CompatibilityMode, nil
 	}
-	return ob.ModeMySQL, nil
+	return ob.CompatibilityModeMySQL, nil
 }
 
-// probeMode resolves mode=auto by reading ob_compatibility_mode over a
+// probeMode resolves compatibilityMode=auto by reading ob_compatibility_mode over a
 // short-lived connection. The temporary pool is closed before the real
 // connector is built and never executes ORM statements.
-func (d *Dialector) probeMode() (ob.Mode, error) {
+func (d *Dialector) probeMode() (ob.CompatibilityMode, error) {
 	probeCfg, err := d.probeConfig()
 	if err != nil {
 		return 0, err
@@ -354,7 +354,7 @@ func (d *Dialector) probeConfig() (ob.Config, error) {
 	case d.DSNConfig != nil:
 		probeCfg = *d.DSNConfig
 	}
-	probeCfg.Mode = ob.ModeAuto
+	probeCfg.CompatibilityMode = ob.CompatibilityModeAuto
 	probeCfg.Session.ParseTime = true
 	return probeCfg, nil
 }
@@ -384,15 +384,15 @@ var sessionVariableReader = readCompatibilityMode
 
 // parseCompatibilityMode accepts only a non-NULL MYSQL or ORACLE value,
 // ignoring case. Anything else is an initialization error.
-func parseCompatibilityMode(value sql.NullString) (ob.Mode, error) {
+func parseCompatibilityMode(value sql.NullString) (ob.CompatibilityMode, error) {
 	if !value.Valid {
 		return 0, fmt.Errorf("%w: ob_compatibility_mode is NULL", ErrInvalidConfiguration)
 	}
 	switch strings.ToUpper(strings.TrimSpace(value.String)) {
 	case "MYSQL":
-		return ob.ModeMySQL, nil
+		return ob.CompatibilityModeMySQL, nil
 	case "ORACLE":
-		return ob.ModeOracle, nil
+		return ob.CompatibilityModeOracle, nil
 	default:
 		return 0, fmt.Errorf("%w: unknown compatibility mode %q", ErrInvalidConfiguration, value.String)
 	}
@@ -419,13 +419,13 @@ func (d *Dialector) resolveMySQLProfile(driverCfg ob.Config, dsnProfileExplicit 
 }
 
 // mode returns the compatibility mode pinned for this dialector.
-func (d *Dialector) mode() ob.Mode { return d.resolvedMode }
+func (d *Dialector) mode() ob.CompatibilityMode { return d.resolvedMode }
 
 // applySyntaxGates enables the MySQL 5.7-compatible syntax gates unless the
 // caller already chose them. A user setting is never turned back off. Oracle
 // mode has its own SQL surface and carries no MySQL gate.
 func (d *Dialector) applySyntaxGates() {
-	if d.mode() != ob.ModeMySQL {
+	if d.mode() != ob.CompatibilityModeMySQL {
 		return
 	}
 	gates := mysqlCapabilities()
@@ -445,7 +445,7 @@ func (d *Dialector) probeVersion(pool gorm.ConnPool) (string, error) {
 		return "", nil
 	}
 
-	if d.mode() == ob.ModeOracle {
+	if d.mode() == ob.CompatibilityModeOracle {
 		var raw string
 		if err := pool.QueryRowContext(context.Background(), "SELECT ob_version() FROM dual").Scan(&raw); err != nil {
 			return "", err
@@ -493,7 +493,7 @@ func dsnHasParam(dsn, name string) bool {
 // registerCallbacks installs the mode-specific callback set. User-registered
 // clauses and builders are preserved by GORM.
 func (d *Dialector) registerCallbacks(db *gorm.DB) {
-	if d.mode() == ob.ModeOracle {
+	if d.mode() == ob.CompatibilityModeOracle {
 		registerOracleCallbacks(db)
 		return
 	}
@@ -502,7 +502,7 @@ func (d *Dialector) registerCallbacks(db *gorm.DB) {
 
 // clauseBuilders returns the mode-specific clause rewrites.
 func (d *Dialector) clauseBuilders() map[string]clause.ClauseBuilder {
-	if d.mode() == ob.ModeOracle {
+	if d.mode() == ob.CompatibilityModeOracle {
 		return oracleClauseBuilders(d)
 	}
 	return mysqlClauseBuilders(d)
@@ -510,7 +510,7 @@ func (d *Dialector) clauseBuilders() map[string]clause.ClauseBuilder {
 
 // Migrator implements gorm.Dialector.
 func (d *Dialector) Migrator(db *gorm.DB) gorm.Migrator {
-	if d.mode() == ob.ModeOracle {
+	if d.mode() == ob.CompatibilityModeOracle {
 		return newOracleMigrator(db, d)
 	}
 	return newMySQLMigrator(db, d)

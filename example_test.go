@@ -13,7 +13,7 @@ func ExampleNew() {
 	}
 	_, err = gorm.Open(oceanbase.New(oceanbase.Config{
 		DSNConfig: &cfg,
-		Mode:      ob.ModeOracle,
+		Mode:      ob.CompatibilityModeOracle,
 	}), &gorm.Config{})
 	if err != nil {
 		panic(err)

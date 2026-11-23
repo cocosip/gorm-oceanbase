@@ -33,7 +33,7 @@ func TestForShareKeptWhenSupported(t *testing.T) {
 	pool.server.reply("SELECT OB_VERSION()", testOBCEVersion)
 	dialector := &Dialector{Config: &Config{
 		Conn:                      pool,
-		Mode:                      ob.ModeMySQL,
+		Mode:                      ob.CompatibilityModeMySQL,
 		DontSupportForShareClause: false,
 		SkipInitializeWithVersion: true,
 	}}
@@ -48,7 +48,7 @@ func TestForShareKeptWhenSupported(t *testing.T) {
 }
 
 func TestResolveDriverConfigAppliesTimeAndProfileDefaults(t *testing.T) {
-	d := &Dialector{Config: &Config{DSN: testDSNNoMode + "?mode=mysql"}}
+	d := &Dialector{Config: &Config{DSN: testDSNNoMode + "?compatibilityMode=mysql"}}
 	cfg, err := d.resolveDriverConfig()
 	if err != nil {
 		t.Fatalf("resolveDriverConfig: %v", err)
@@ -59,13 +59,13 @@ func TestResolveDriverConfigAppliesTimeAndProfileDefaults(t *testing.T) {
 	if cfg.Session.CompatibleMysqlVersion != 8 {
 		t.Fatalf("profile = %d, want 8", cfg.Session.CompatibleMysqlVersion)
 	}
-	if cfg.Mode != ob.ModeMySQL {
-		t.Fatalf("mode = %v", cfg.Mode)
+	if cfg.CompatibilityMode != ob.CompatibilityModeMySQL {
+		t.Fatalf("mode = %v", cfg.CompatibilityMode)
 	}
 }
 
 func TestResolveDriverConfigKeepsExplicitProfileFive(t *testing.T) {
-	d := &Dialector{Config: &Config{DSN: testDSNNoMode + "?mode=mysql&compatibleMysqlVersion=5"}}
+	d := &Dialector{Config: &Config{DSN: testDSNNoMode + "?compatibilityMode=mysql&compatibleMysqlVersion=5"}}
 	cfg, err := d.resolveDriverConfig()
 	if err != nil {
 		t.Fatalf("resolveDriverConfig: %v", err)
@@ -77,7 +77,7 @@ func TestResolveDriverConfigKeepsExplicitProfileFive(t *testing.T) {
 
 func TestResolveDriverConfigTopProfileWins(t *testing.T) {
 	d := &Dialector{Config: &Config{
-		DSN:                    testDSNNoMode + "?mode=mysql&compatibleMysqlVersion=5",
+		DSN:                    testDSNNoMode + "?compatibilityMode=mysql&compatibleMysqlVersion=5",
 		CompatibleMysqlVersion: 8,
 	}}
 	cfg, err := d.resolveDriverConfig()
@@ -91,7 +91,7 @@ func TestResolveDriverConfigTopProfileWins(t *testing.T) {
 
 func TestResolveDriverConfigDoesNotTouchExternalConn(t *testing.T) {
 	pool := newFakePool(t)
-	d := &Dialector{Config: &Config{Conn: pool, Mode: ob.ModeMySQL}}
+	d := &Dialector{Config: &Config{Conn: pool, Mode: ob.CompatibilityModeMySQL}}
 	cfg, err := d.resolveDriverConfig()
 	if err != nil {
 		t.Fatalf("resolveDriverConfig: %v", err)

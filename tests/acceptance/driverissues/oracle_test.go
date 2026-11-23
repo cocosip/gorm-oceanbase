@@ -28,7 +28,7 @@ func oracleTable(t *testing.T, columns string) (*sql.DB, context.Context, string
 		t.Skip("OB_ORACLE_DSN is not configured; live reproduction not run")
 	}
 	cfg, err := ob.ParseDSN(dsn)
-	if err != nil || cfg.Mode != ob.ModeOracle || cfg.CreateDatabaseIfMissing {
+	if err != nil || cfg.CompatibilityMode != ob.CompatibilityModeOracle || cfg.CreateDatabaseIfMissing {
 		t.Fatal("require an Oracle DSN without createDatabaseIfMissing")
 	}
 	cfg.ConnectTimeout, cfg.ReadTimeout = 30*time.Second, 30*time.Second

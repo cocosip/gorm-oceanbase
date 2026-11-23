@@ -13,7 +13,7 @@ import (
 )
 
 // dialectorWithMode builds an initialized dialector for SQL generation tests.
-func dialectorWithMode(t *testing.T, mode ob.Mode) *Dialector {
+func dialectorWithMode(t *testing.T, mode ob.CompatibilityMode) *Dialector {
 	t.Helper()
 	d := &Dialector{Config: &Config{resolvedMode: mode}}
 	return d
@@ -24,7 +24,7 @@ func openWithFakeDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	pool := newFakePool(t)
 	pool.server.reply("SELECT OB_VERSION()", testOBCEVersion)
-	dialector := &Dialector{Config: &Config{Conn: pool, Mode: ob.ModeMySQL}}
+	dialector := &Dialector{Config: &Config{Conn: pool, Mode: ob.CompatibilityModeMySQL}}
 	db, err := gorm.Open(dialector, &gorm.Config{DisableAutomaticPing: true})
 	if err != nil {
 		t.Fatalf("gorm.Open: %v", err)
@@ -59,7 +59,7 @@ func TestInitializeVersionFallbackOnlyForMissingFunction(t *testing.T) {
 	pool.server.replyError("SELECT OB_VERSION()", &dberrors.Error{Code: 1305, Message: "FUNCTION does not exist"})
 	pool.server.reply("SELECT VERSION()", testOBCEVersion)
 
-	d := &Dialector{Config: &Config{Conn: pool, Mode: ob.ModeMySQL}}
+	d := &Dialector{Config: &Config{Conn: pool, Mode: ob.CompatibilityModeMySQL}}
 	if _, err := gorm.Open(d, &gorm.Config{DisableAutomaticPing: true}); err != nil {
 		t.Fatalf("gorm.Open: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestInitializePropagatesNonFunctionVersionError(t *testing.T) {
 	pool := newFakePool(t)
 	pool.server.replyError("SELECT OB_VERSION()", errors.New("network down"))
 
-	d := &Dialector{Config: &Config{Conn: pool, Mode: ob.ModeMySQL}}
+	d := &Dialector{Config: &Config{Conn: pool, Mode: ob.CompatibilityModeMySQL}}
 	if _, err := gorm.Open(d, &gorm.Config{DisableAutomaticPing: true}); err == nil {
 		t.Fatal("expected initialization error")
 	}
@@ -88,7 +88,7 @@ func TestExternalPoolIsNotClosedOnInitializationError(t *testing.T) {
 	pool := newFakePool(t)
 	pool.server.replyError("SELECT OB_VERSION()", errors.New("network down"))
 
-	d := &Dialector{Config: &Config{Conn: pool, Mode: ob.ModeMySQL}}
+	d := &Dialector{Config: &Config{Conn: pool, Mode: ob.CompatibilityModeMySQL}}
 	if _, err := gorm.Open(d, &gorm.Config{DisableAutomaticPing: true}); err == nil {
 		t.Fatal("expected initialization error")
 	}
@@ -99,7 +99,7 @@ func TestExternalPoolIsNotClosedOnInitializationError(t *testing.T) {
 
 func TestSkipInitializeWithVersionUsesUnknownCapabilities(t *testing.T) {
 	pool := newFakePool(t)
-	d := &Dialector{Config: &Config{Conn: pool, Mode: ob.ModeMySQL, SkipInitializeWithVersion: true}}
+	d := &Dialector{Config: &Config{Conn: pool, Mode: ob.CompatibilityModeMySQL, SkipInitializeWithVersion: true}}
 	if _, err := gorm.Open(d, &gorm.Config{DisableAutomaticPing: true}); err != nil {
 		t.Fatalf("gorm.Open: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestSkipInitializeWithVersionUsesUnknownCapabilities(t *testing.T) {
 
 func TestServerVersionSkipsQuery(t *testing.T) {
 	pool := newFakePool(t)
-	d := &Dialector{Config: &Config{Conn: pool, Mode: ob.ModeMySQL, ServerVersion: testExplicitVersion}}
+	d := &Dialector{Config: &Config{Conn: pool, Mode: ob.CompatibilityModeMySQL, ServerVersion: testExplicitVersion}}
 	if _, err := gorm.Open(d, &gorm.Config{DisableAutomaticPing: true}); err != nil {
 		t.Fatalf("gorm.Open: %v", err)
 	}
@@ -125,7 +125,7 @@ func TestServerVersionSkipsQuery(t *testing.T) {
 func TestNowFuncInstalledOnlyWhenUserDidNotSetOne(t *testing.T) {
 	pool := newFakePool(t)
 	pool.server.reply("SELECT OB_VERSION()", testOBCEVersion)
-	d := &Dialector{Config: &Config{Conn: pool, Mode: ob.ModeMySQL}}
+	d := &Dialector{Config: &Config{Conn: pool, Mode: ob.CompatibilityModeMySQL}}
 	db, err := gorm.Open(d, &gorm.Config{DisableAutomaticPing: true})
 	if err != nil {
 		t.Fatalf("gorm.Open: %v", err)
@@ -138,7 +138,7 @@ func TestNowFuncInstalledOnlyWhenUserDidNotSetOne(t *testing.T) {
 	}
 
 	custom := func() time.Time { return time.Unix(1, 2) }
-	db2, err := gorm.Open(&Dialector{Config: &Config{Conn: newFakePool(t), Mode: ob.ModeMySQL, ServerVersion: testExplicitVersion}}, &gorm.Config{NowFunc: custom, DisableAutomaticPing: true})
+	db2, err := gorm.Open(&Dialector{Config: &Config{Conn: newFakePool(t), Mode: ob.CompatibilityModeMySQL, ServerVersion: testExplicitVersion}}, &gorm.Config{NowFunc: custom, DisableAutomaticPing: true})
 	if err != nil {
 		t.Fatalf("gorm.Open: %v", err)
 	}
@@ -149,14 +149,14 @@ func TestNowFuncInstalledOnlyWhenUserDidNotSetOne(t *testing.T) {
 
 func TestQuoteToUsesMySQLBackticks(t *testing.T) {
 	var builder strings.Builder
-	dialectorWithMode(t, ob.ModeMySQL).QuoteTo(&builder, "schema.table")
+	dialectorWithMode(t, ob.CompatibilityModeMySQL).QuoteTo(&builder, "schema.table")
 	if builder.String() != "`schema`.`table`" {
 		t.Fatalf("QuoteTo = %q", builder.String())
 	}
 }
 
 func TestDefaultValueOf(t *testing.T) {
-	expr, ok := dialectorWithMode(t, ob.ModeMySQL).DefaultValueOf(nil).(clause.Expr)
+	expr, ok := dialectorWithMode(t, ob.CompatibilityModeMySQL).DefaultValueOf(nil).(clause.Expr)
 	if !ok || expr.SQL != "DEFAULT" {
 		t.Fatalf("DefaultValueOf = %#v", expr)
 	}

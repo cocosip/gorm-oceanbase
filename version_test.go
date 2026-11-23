@@ -98,8 +98,8 @@ func TestDsnHasParam(t *testing.T) {
 		name string
 		want bool
 	}{
-		{dsn: testDSNModeMySQL, name: "mode", want: true},
-		{dsn: testDSNNoMode, name: "mode", want: false},
+		{dsn: testDSNModeMySQL, name: "compatibilityMode", want: true},
+		{dsn: testDSNNoMode, name: "compatibilityMode", want: false},
 		{dsn: testDSNNoMode + "?parseTime=false", name: "parseTime", want: true},
 		{dsn: testDSNModeMySQL, name: "parseTime", want: false},
 		{dsn: testDSNNoMode + "?x=%zz", name: "x", want: false},
@@ -131,7 +131,7 @@ func TestQuoteToMySQL(t *testing.T) {
 }
 
 func TestTranslateOracleCodes(t *testing.T) {
-	d := &Dialector{Config: &Config{resolvedMode: ob.ModeOracle}}
+	d := &Dialector{Config: &Config{resolvedMode: ob.CompatibilityModeOracle}}
 	cases := []struct {
 		name string
 		err  error
@@ -162,8 +162,8 @@ func TestTranslateOracleCodes(t *testing.T) {
 }
 
 func TestTranslateTablesStayIsolatedPerMode(t *testing.T) {
-	mysqlDialector := &Dialector{Config: &Config{resolvedMode: ob.ModeMySQL}}
-	oracleDialector := &Dialector{Config: &Config{resolvedMode: ob.ModeOracle}}
+	mysqlDialector := &Dialector{Config: &Config{resolvedMode: ob.CompatibilityModeMySQL}}
+	oracleDialector := &Dialector{Config: &Config{resolvedMode: ob.CompatibilityModeOracle}}
 
 	// Code 1 is an ORA duplicate in Oracle mode and untouched in MySQL mode.
 	if got := oracleDialector.Translate(&dberrors.Error{Code: 1}); !errors.Is(got, gorm.ErrDuplicatedKey) {

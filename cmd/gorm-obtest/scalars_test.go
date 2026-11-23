@@ -42,13 +42,13 @@ func TestMySQLTimeUsesDurationText(t *testing.T) {
 }
 
 func TestScalarMatrixParsesBothModes(t *testing.T) {
-	dialects := map[ob.Mode]*gorm.DB{}
-	for _, mode := range []ob.Mode{ob.ModeMySQL, ob.ModeOracle} {
+	dialects := map[ob.CompatibilityMode]*gorm.DB{}
+	for _, mode := range []ob.CompatibilityMode{ob.CompatibilityModeMySQL, ob.CompatibilityModeOracle} {
 		modeName := modeMySQL
-		if mode == ob.ModeOracle {
+		if mode == ob.CompatibilityModeOracle {
 			modeName = modeOracle
 		}
-		db, err := gorm.Open(oceanbase.New(oceanbase.Config{DSN: "oceanbase://offline:offline@127.0.0.1:1/test?mode=" + modeName, SkipInitializeWithVersion: true}), &gorm.Config{DisableAutomaticPing: true, DryRun: true})
+		db, err := gorm.Open(oceanbase.New(oceanbase.Config{DSN: "oceanbase://offline:offline@127.0.0.1:1/test?compatibilityMode=" + modeName, SkipInitializeWithVersion: true}), &gorm.Config{DisableAutomaticPing: true, DryRun: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -65,8 +65,8 @@ func TestScalarMatrixParsesBothModes(t *testing.T) {
 			t.Fatalf("duplicate scalar %s", c.name)
 		}
 		seen[c.name] = true
-		for _, mode := range []ob.Mode{ob.ModeMySQL, ob.ModeOracle} {
-			if c.mode == modeMySQL && mode != ob.ModeMySQL || c.mode == modeOracle && mode != ob.ModeOracle {
+		for _, mode := range []ob.CompatibilityMode{ob.CompatibilityModeMySQL, ob.CompatibilityModeOracle} {
+			if c.mode == modeMySQL && mode != ob.CompatibilityModeMySQL || c.mode == modeOracle && mode != ob.CompatibilityModeOracle {
 				continue
 			}
 			model := reflect.New(c.modelType(false)).Interface()
@@ -80,7 +80,7 @@ func TestScalarMatrixParsesBothModes(t *testing.T) {
 				t.Fatalf("%s invalid GORM field", c.name)
 			}
 			modeName := modeMySQL
-			if mode == ob.ModeOracle {
+			if mode == ob.CompatibilityModeOracle {
 				modeName = modeOracle
 			}
 			got := normalizeDatabaseType(d.DataTypeOf(field))

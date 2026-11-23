@@ -7,7 +7,7 @@ See [development.md](development.md) for implementation and acceptance status.
 - Module path: `github.com/cocosip/gorm-oceanbase`; package name: `oceanbase`
 - Development baseline: `gorm.io/gorm` v1.31.2 (the current latest version); v1.25+ is a compatibility
   target, with support claims requiring a completed version matrix
-- Driver baseline: `github.com/cocosip/go-oceanbase` **v0.1.6**
+- Driver baseline: `github.com/cocosip/go-oceanbase` **v0.4.0**
 - Go version: 1.26, as required by the underlying driver
 
 ---
@@ -19,8 +19,8 @@ See [development.md](development.md) for implementation and acceptance status.
 | Capability | Details | Implications for GORM |
 | --- | --- | --- |
 | Connections | `sql.Open("oceanbase", dsn)` is registered; prefer `oceanbase.NewConnector(oceanbase.Config)` for a validated `driver.Connector` | Initialize should use `sql.OpenDB(connector)` |
-| DSN format | URL form: `oceanbase://user:pass@host:2881/db?mode=mysql`; unknown parameters are errors; `ParseDSN` also applies driver defaults | Use the driver parser, record explicit parameters before parsing, then apply GORM defaults; do not invent a DSN format |
-| Dual modes | `ModeMySQL` / `ModeOracle` / `ModeAuto`; the Connector fixes its mode after the first successful connection initialization and rejects mixed modes afterward | Default to MySQL; for explicit `mode=auto`, use the existing `SessionVariable(ctx, conn, "ob_compatibility_mode")` to read and validate the actual mode (§4.1) |
+| DSN format | URL form: `oceanbase://user:pass@host:2881/db?compatibilityMode=mysql`; unknown parameters are errors; `ParseDSN` also applies driver defaults | Use the driver parser, record explicit parameters before parsing, then apply GORM defaults; do not invent a DSN format |
+| Dual modes | `CompatibilityModeMySQL` / `CompatibilityModeOracle` / `CompatibilityModeAuto`; the Connector fixes its mode after the first successful connection initialization and rejects mixed modes afterward | Default to MySQL; for explicit `compatibilityMode=auto`, use the existing `SessionVariable(ctx, conn, "ob_compatibility_mode")` to read and validate the actual mode (§4.1) |
 | MySQL compatibility profiles (v0.1.1+) | `Session.CompatibleMysqlVersion` (DSN `compatibleMysqlVersion`) selects MySQL 5/8 client semantics; **the driver defaults to 5, which truncates TIME fractional seconds, not all DATETIME/TIMESTAMP fractions** | GORM MySQL mode defaults to **8**, preserving TIME fractions and using the corresponding metadata semantics; respect explicit Config/DSN settings |
 | Time reads | `Session.ParseTime` defaults to false, returning ordinary dates/timestamps as strings that cannot scan directly into GORM `time.Time` fields; MySQL TIME always returns duration strings | Enable ParseTime for internal connections; callers enable it for external connections; use string fields for TIME; see §5.2 for time zone types |
 | Version parsing (v0.1.1+) | Internal driver parsing recognizes the "OceanBase" marker and takes the following version as the actual OB version (internal/configspec, **not exported**) | Apply the same strategy in version.go; query the actual OB version by mode (R1) |
@@ -73,7 +73,7 @@ type Config struct {
     DSNConfig  *obdriver.Config    // Structured alternative to DSN; copied, not serialized back to a DSN
     Conn       gorm.ConnPool       // External pool; mutually exclusive with DSN/DSNConfig
 
-    Mode       obdriver.Mode       // Nonzero overrides input; zero is unspecified; request auto via DSN mode=auto
+    Mode       obdriver.CompatibilityMode // Nonzero overrides input; zero is unspecified; request auto via DSN compatibilityMode=auto
 
     SkipInitializeWithVersion bool // Skip dialect version queries, not mode resolution; unknown versions disable unconfirmed features
     ServerVersion             string
@@ -90,7 +90,7 @@ type Config struct {
     // See §6 for sequence/IDENTITY primary key strategies.
 
     // Internal state.
-    resolvedMode obdriver.Mode       // Fixed before creating the final Connector
+    resolvedMode obdriver.CompatibilityMode // Fixed before creating the final Connector
 }
 ```
 
@@ -101,8 +101,8 @@ driver validation; top-level overrides must not relax validation of invalid DSNs
 Entry points follow GORM conventions:
 
 ```go
-gorm.Open(oceanbase.Open("oceanbase://user:pwd@127.0.0.1:2881/db?mode=mysql"), &gorm.Config{...})
-gorm.Open(oceanbase.New(oceanbase.Config{DSNConfig: &cfg, Mode: obdriver.ModeOracle}), ...)
+gorm.Open(oceanbase.Open("oceanbase://user:pwd@127.0.0.1:2881/db?compatibilityMode=mysql"), &gorm.Config{...})
+gorm.Open(oceanbase.New(oceanbase.Config{DSNConfig: &cfg, Mode: obdriver.CompatibilityModeOracle}), ...)
 ```
 
 ---
@@ -117,7 +117,7 @@ Apply must not treat unresolved auto mode as MySQL; neither phase may overwrite 
 ```
 Initialize(db)
  ├─ 1. Validate mutually exclusive inputs, record explicit DSN parameters; ParseDSN or copy DSNConfig
- ├─ 2. Resolve mode; only DSN mode=auto uses a temporary pool and SessionVariable probe (§4.1)
+ ├─ 2. Resolve mode; only DSN compatibilityMode=auto uses a temporary pool and SessionVariable probe (§4.1)
  ├─ 3. Internal config: set concrete mode, enable ParseTime, default MySQL profile to 8, validate RowsAffectedMode
  ├─ 4. Create final NewConnector→sql.OpenDB; external Conn follows §4.2; keep the candidate pool local
  │     NewConnector copies config; step 3 must precede it, and later edits to the original cannot fix it
@@ -151,12 +151,12 @@ GORM SQL generation requires **one consistent mode per GORM DB instance**. Top-l
 
 ```
 Config.Mode (nonzero) > input configuration mode > MySQL default
-Input configuration: explicit DSN mode (including auto), or nonzero DSNConfig.Mode
+Input configuration: explicit DSN compatibilityMode (including auto), or nonzero DSNConfig.CompatibilityMode
 ```
 
-- Default unspecified mode to MySQL; the structured ModeAuto zero value also means unspecified.
-  Request detection with DSN `mode=auto`, without adding a second meaning for zero.
-- Auto uses a temporary Connector (ModeAuto) to obtain `*sql.Conn`, then calls
+- Default unspecified mode to MySQL; the structured CompatibilityModeAuto zero value also means unspecified.
+  Request detection with DSN `compatibilityMode=auto`, without adding a second meaning for zero.
+- Auto uses a temporary Connector (CompatibilityModeAuto) to obtain `*sql.Conn`, then calls
   `SessionVariable(ctx, conn, "ob_compatibility_mode")`. The existing API builds SQL for the physical
   connection's actual mode. Accept only non-NULL MYSQL/ORACLE values, case-insensitively; unknown values,
   timeouts, permissions, and other query errors cause initialization failure.
@@ -165,7 +165,7 @@ Input configuration: explicit DSN mode (including auto), or nonzero DSNConfig.Mo
   without ORM CRUD. Caller initialization such as Session.InitSQL also runs on the probe connection;
   do not assume gorm.Open creates only one physical connection. Do not try to mutate configuration
   already copied by the temporary Connector. No new PinnedMode API or driver PR is needed.
-- A GORM DB cannot mix tenant modes. The final internal Connector's concrete Mode and `ErrModeMismatch`
+- A GORM DB cannot mix tenant modes. The final internal Connector's concrete Mode and `ErrCompatibilityModeMismatch`
   enforce this on later physical connections. During M1, before Oracle delivery, detecting Oracle must
   return an explicit unsupported error rather than applying MySQL behavior.
 
@@ -433,7 +433,7 @@ func WithPinnedConn[T any](db *gorm.DB, fn func(ctx context.Context, conn *sql.C
 | R2 | Oracle identifier case: snake_case models versus automatic uppercase folding | Uppercase unquoted identifiers in QuoteTo; document prominently and cover in integration tests |
 | R3 | Changing only VALUES/ON CONFLICT builders can leave an INSERT prefix or skip upsert | Replace gorm:create in M2 and build/execute complete statements; snapshot prefixes, defaults, conflicts, and batches |
 | R4 | The driver is still under development, as noted in its README | Use the remote module via `go get github.com/cocosip/go-oceanbase` without replace; depend on stable Config/DSN/dberrors/types APIs and update versions for incompatible driver changes |
-| R5 | Mixed modes/multiple tenants sharing one pool | Explicitly unsupported; Initialize fixes the mode and driver ErrModeMismatch enforces it |
+| R5 | Mixed modes/multiple tenants sharing one pool | Explicitly unsupported; Initialize fixes the mode and driver ErrCompatibilityModeMismatch enforces it |
 | R6 | Profile 5 truncates TIME fractions; driver ParseTime=false causes time.Time scan failures | Apply profile 8 and ParseTime=true before creating the final Connector; preserve explicit 5 and test differences; test TIME and DATETIME separately |
 | R7 | Default GORM Create returns ErrUnsupported without an Oracle insert ID; querying by an unknown key cannot work | Include basic key RETURNING INTO in M2; retrieve generated batch IDs per row and prohibit write replay |
 | R8 | Substituting NULL for defaults or batching mixed IDs changes data semantics | Omit defaulted columns, preserve explicit NULL, and build per row or by adjacent identical column sets |

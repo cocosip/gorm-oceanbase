@@ -36,8 +36,8 @@ released again after object cleanup. This prevents random table names from exhau
 statement handles across the suite; the tool does not change server limits.
 
 ```powershell
-$env:OB_MYSQL_DSN = 'oceanbase://user:password@127.0.0.1:2881/test_db?mode=mysql'
-$env:OB_ORACLE_DSN = 'oceanbase://user:password@127.0.0.1:2881/TEST_SCHEMA?mode=oracle'
+$env:OB_MYSQL_DSN = 'oceanbase://user:password@127.0.0.1:2881/test_db?compatibilityMode=mysql'
+$env:OB_ORACLE_DSN = 'oceanbase://user:password@127.0.0.1:2881/TEST_SCHEMA?compatibilityMode=oracle'
 
 # Run all configured targets in sequence.
 go run ./cmd/gorm-obtest -config tests/acceptance/config.example.json -report report-all.json

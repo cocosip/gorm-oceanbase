@@ -23,7 +23,7 @@ func openOracleWithFakeDB(t *testing.T) (*gorm.DB, *Dialector, *fakePool) {
 	t.Helper()
 	pool := newFakePool(t)
 	pool.server.reply("SELECT ob_version() FROM dual", testOBCEVersion)
-	dialector := &Dialector{Config: &Config{Conn: pool, Mode: ob.ModeOracle}}
+	dialector := &Dialector{Config: &Config{Conn: pool, Mode: ob.CompatibilityModeOracle}}
 	db, err := gorm.Open(dialector, &gorm.Config{DisableAutomaticPing: true})
 	if err != nil {
 		t.Fatalf("gorm.Open: %v", err)
@@ -42,7 +42,7 @@ func stubSessionReader(t *testing.T, fn func(ctx context.Context, cfg ob.Config)
 
 func TestOracleModeOpensAndProbesVersionFromDual(t *testing.T) {
 	db, dialector, pool := openOracleWithFakeDB(t)
-	if dialector.resolvedMode != ob.ModeOracle {
+	if dialector.resolvedMode != ob.CompatibilityModeOracle {
 		t.Fatalf("resolvedMode = %v, want ModeOracle", dialector.resolvedMode)
 	}
 	if dialector.ServerVersion != testOBCEVersion {
@@ -65,7 +65,7 @@ func TestOracleNowFuncTruncatesToMicroseconds(t *testing.T) {
 	custom := func() time.Time { return time.Unix(1, 2) }
 	pool := newFakePool(t)
 	db2, err := gorm.Open(&Dialector{Config: &Config{
-		Conn: pool, Mode: ob.ModeOracle, ServerVersion: testExplicitVersion,
+		Conn: pool, Mode: ob.CompatibilityModeOracle, ServerVersion: testExplicitVersion,
 	}}, &gorm.Config{NowFunc: custom, DisableAutomaticPing: true})
 	if err != nil {
 		t.Fatalf("gorm.Open: %v", err)
@@ -85,13 +85,13 @@ func TestOracleModeSkipsMySQLSyntaxGates(t *testing.T) {
 func TestOracleModeDoesNotInjectMySQLProfile(t *testing.T) {
 	// A DSN carries the driver's own default profile after parsing; the
 	// dialect only has to keep its 8 to itself.
-	d := &Dialector{Config: &Config{DSN: testDSNNoMode + "?mode=oracle"}}
+	d := &Dialector{Config: &Config{DSN: testDSNNoMode + "?compatibilityMode=oracle"}}
 	cfg, err := d.resolveDriverConfig()
 	if err != nil {
 		t.Fatalf("resolveDriverConfig: %v", err)
 	}
-	if cfg.Mode != ob.ModeOracle {
-		t.Fatalf("mode = %v, want ModeOracle", cfg.Mode)
+	if cfg.CompatibilityMode != ob.CompatibilityModeOracle {
+		t.Fatalf("mode = %v, want ModeOracle", cfg.CompatibilityMode)
 	}
 	if !cfg.Session.ParseTime {
 		t.Fatal("internal connections must enable ParseTime")
@@ -101,7 +101,7 @@ func TestOracleModeDoesNotInjectMySQLProfile(t *testing.T) {
 	}
 
 	// A structured config without a profile stays profile-free.
-	original := ob.Config{Addr: testAddr, User: "u", Mode: ob.ModeOracle}
+	original := ob.Config{Addr: testAddr, User: "u", CompatibilityMode: ob.CompatibilityModeOracle}
 	d2 := &Dialector{Config: &Config{DSNConfig: &original}}
 	cfg2, err := d2.resolveDriverConfig()
 	if err != nil {
@@ -122,16 +122,16 @@ func TestAutoProbeResolvesOracle(t *testing.T) {
 		return sql.NullString{String: "ORACLE", Valid: true}, nil
 	})
 
-	d := &Dialector{Config: &Config{DSN: testDSNNoMode + "?mode=auto"}}
+	d := &Dialector{Config: &Config{DSN: testDSNNoMode + "?compatibilityMode=auto"}}
 	cfg, err := d.resolveDriverConfig()
 	if err != nil {
 		t.Fatalf("resolveDriverConfig: %v", err)
 	}
-	if cfg.Mode != ob.ModeOracle || d.resolvedMode != ob.ModeOracle {
-		t.Fatalf("mode = %v, want ModeOracle", cfg.Mode)
+	if cfg.CompatibilityMode != ob.CompatibilityModeOracle || d.resolvedMode != ob.CompatibilityModeOracle {
+		t.Fatalf("mode = %v, want ModeOracle", cfg.CompatibilityMode)
 	}
-	if received.Mode != ob.ModeAuto {
-		t.Fatalf("probe must run with ModeAuto, got %v", received.Mode)
+	if received.CompatibilityMode != ob.CompatibilityModeAuto {
+		t.Fatalf("probe must run with ModeAuto, got %v", received.CompatibilityMode)
 	}
 }
 
@@ -141,7 +141,7 @@ func TestAutoProbeErrorPropagates(t *testing.T) {
 		return sql.NullString{}, probeErr
 	})
 
-	d := &Dialector{Config: &Config{DSN: testDSNNoMode + "?mode=auto"}}
+	d := &Dialector{Config: &Config{DSN: testDSNNoMode + "?compatibilityMode=auto"}}
 	_, err := d.resolveDriverConfig()
 	if !errors.Is(err, ErrInvalidConfiguration) || !errors.Is(err, probeErr) {
 		t.Fatalf("err = %v, want ErrInvalidConfiguration wrapping the probe error", err)
@@ -149,7 +149,7 @@ func TestAutoProbeErrorPropagates(t *testing.T) {
 }
 
 func TestOracleQuoteTo(t *testing.T) {
-	d := dialectorWithMode(t, ob.ModeOracle)
+	d := dialectorWithMode(t, ob.CompatibilityModeOracle)
 	quote := func(str string) string {
 		var sb strings.Builder
 		d.QuoteTo(&sb, str)
@@ -209,7 +209,7 @@ func TestOracleScanMapsUppercaseColumns(t *testing.T) {
 		Name string `gorm:"size:64"`
 	}
 
-	db, err := gorm.Open(&Dialector{Config: &Config{Conn: pool, Mode: ob.ModeOracle}}, &gorm.Config{DisableAutomaticPing: true})
+	db, err := gorm.Open(&Dialector{Config: &Config{Conn: pool, Mode: ob.CompatibilityModeOracle}}, &gorm.Config{DisableAutomaticPing: true})
 	if err != nil {
 		t.Fatalf("gorm.Open: %v", err)
 	}
@@ -285,7 +285,7 @@ func TestOracleForShareDegradesToForUpdate(t *testing.T) {
 }
 
 func TestOracleDataTypeOf(t *testing.T) {
-	d := dialectorWithMode(t, ob.ModeOracle)
+	d := dialectorWithMode(t, ob.CompatibilityModeOracle)
 
 	cases := []struct {
 		name  string
@@ -326,7 +326,7 @@ func TestOracleDataTypeOf(t *testing.T) {
 }
 
 func TestOracleDataTypeOfDefaultStringSize(t *testing.T) {
-	d := &Dialector{Config: &Config{resolvedMode: ob.ModeOracle, DefaultStringSize: 255}}
+	d := &Dialector{Config: &Config{resolvedMode: ob.CompatibilityModeOracle, DefaultStringSize: 255}}
 	if got := d.DataTypeOf(&schema.Field{DataType: schema.String}); got != "VARCHAR2(255)" {
 		t.Fatalf("DataTypeOf() = %q, want VARCHAR2(255)", got)
 	}
@@ -343,7 +343,7 @@ func TestOracleComplexTypeNeedsTag(t *testing.T) {
 	if err != nil {
 		t.Fatalf("schema.Parse: %v", err)
 	}
-	d := dialectorWithMode(t, ob.ModeOracle)
+	d := dialectorWithMode(t, ob.CompatibilityModeOracle)
 
 	// Without a tag the driver Object type falls back to GORM's string
 	// inference; the dialect must not fabricate a server type from the Go type.
@@ -946,7 +946,7 @@ func openOracleArticlesMigratorDB(t *testing.T, serverVersion string) (*gorm.DB,
 	}
 	dialector := &Dialector{Config: &Config{
 		Conn:                      pool,
-		Mode:                      ob.ModeOracle,
+		Mode:                      ob.CompatibilityModeOracle,
 		ServerVersion:             serverVersion,
 		SkipInitializeWithVersion: serverVersion == "",
 	}}

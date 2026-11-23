@@ -10,7 +10,7 @@ import (
 )
 
 func TestMySQLDataTypeOf(t *testing.T) {
-	d := &Dialector{Config: &Config{resolvedMode: ob.ModeMySQL}}
+	d := &Dialector{Config: &Config{resolvedMode: ob.CompatibilityModeMySQL}}
 
 	cases := []struct {
 		name  string

@@ -32,7 +32,7 @@ func TestMySQLCreateResultContract(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := newFakePool(t)
 			pool.server.execResult = tc.result
-			db, err := gorm.Open(New(Config{Conn: pool, Mode: ob.ModeMySQL, SkipInitializeWithVersion: true}), &gorm.Config{DisableAutomaticPing: true})
+			db, err := gorm.Open(New(Config{Conn: pool, Mode: ob.CompatibilityModeMySQL, SkipInitializeWithVersion: true}), &gorm.Config{DisableAutomaticPing: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -83,7 +83,7 @@ func TestMySQLDropTableRestoresForeignKeyChecks(t *testing.T) {
 			pool := newFakePool(t)
 			pool.server.reply("SELECT @@FOREIGN_KEY_CHECKS", original)
 			pool.server.replyExecError("DROP TABLE IF EXISTS `drop_rows` CASCADE", ddlErr)
-			db, err := gorm.Open(New(Config{Conn: pool.db, Mode: ob.ModeMySQL, SkipInitializeWithVersion: true}), &gorm.Config{DisableAutomaticPing: true})
+			db, err := gorm.Open(New(Config{Conn: pool.db, Mode: ob.CompatibilityModeMySQL, SkipInitializeWithVersion: true}), &gorm.Config{DisableAutomaticPing: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -122,7 +122,7 @@ func TestMySQLDropTableDisableAndRestoreErrors(t *testing.T) {
 			query = "SET FOREIGN_KEY_CHECKS = 0"
 		}
 		pool.server.replyExecError(query, want)
-		db, err := gorm.Open(New(Config{Conn: pool.db, Mode: ob.ModeMySQL, SkipInitializeWithVersion: true}), &gorm.Config{DisableAutomaticPing: true})
+		db, err := gorm.Open(New(Config{Conn: pool.db, Mode: ob.CompatibilityModeMySQL, SkipInitializeWithVersion: true}), &gorm.Config{DisableAutomaticPing: true})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -12,12 +12,12 @@ import (
 
 func TestNewCopiesCallerConfig(t *testing.T) {
 	cfg := ob.Config{
-		Addr:     testAddr,
-		User:     "u",
-		Password: "p",
-		Database: "db",
-		Mode:     ob.ModeMySQL,
-		Session:  ob.SessionOptions{CompatibleMysqlVersion: 5},
+		Addr:              testAddr,
+		User:              "u",
+		Password:          "p",
+		Database:          "db",
+		CompatibilityMode: ob.CompatibilityModeMySQL,
+		Session:           ob.SessionOptions{CompatibleMysqlVersion: 5},
 	}
 	dialector := New(Config{DSNConfig: &cfg}).(*Dialector)
 	driverCfg, err := dialector.resolveDriverConfig()
@@ -69,7 +69,7 @@ func TestResolveMySQLProfilePrecedence(t *testing.T) {
 }
 
 func TestDSNParseTimeFalseIsRejected(t *testing.T) {
-	d := &Dialector{Config: &Config{DSN: testDSNNoMode + "?mode=mysql&parseTime=false"}}
+	d := &Dialector{Config: &Config{DSN: testDSNNoMode + "?compatibilityMode=mysql&parseTime=false"}}
 	_, err := d.resolveDriverConfig()
 	if !errors.Is(err, ErrInvalidConfiguration) {
 		t.Fatalf("err = %v, want ErrInvalidConfiguration", err)
@@ -109,7 +109,7 @@ func TestApplyRemembersUserNowFunc(t *testing.T) {
 }
 
 func TestExplainUsesQuestionPlaceholders(t *testing.T) {
-	d := dialectorWithMode(t, ob.ModeMySQL)
+	d := dialectorWithMode(t, ob.CompatibilityModeMySQL)
 	got := d.Explain("SELECT * FROM `users` WHERE `id` = ?", 7)
 	if got != "SELECT * FROM `users` WHERE `id` = 7" {
 		t.Fatalf("Explain = %q", got)

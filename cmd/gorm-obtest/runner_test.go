@@ -78,9 +78,9 @@ func (metadataFailurePool) QueryContext(context.Context, string, ...any) (*sql.R
 
 func TestObjectAbsenceCannotHideMetadataFailure(t *testing.T) {
 	for _, mode := range []string{modeMySQL, modeOracle} {
-		m := ob.ModeMySQL
+		m := ob.CompatibilityModeMySQL
 		if mode == modeOracle {
-			m = ob.ModeOracle
+			m = ob.CompatibilityModeOracle
 		}
 		db, err := gorm.Open(oceanbase.New(oceanbase.Config{Conn: metadataFailurePool{}, Mode: m, SkipInitializeWithVersion: true}), &gorm.Config{DisableAutomaticPing: true})
 		if err != nil {
@@ -135,7 +135,7 @@ func TestFailuresDoNotExposeDSNOrRawErrors(t *testing.T) {
 		t.Fatalf("leaked %s", got)
 	}
 	cfg := configuration{Targets: []targetConfig{{Name: "test", Mode: modeOracle, DSNEnv: "GORMAUDIT_SECRET"}}}
-	t.Setenv("GORMAUDIT_SECRET", want+"?mode=mysql")
+	t.Setenv("GORMAUDIT_SECRET", want+"?compatibilityMode=mysql")
 	_, err := connectionConfigs(cfg)
 	if err == nil || strings.Contains(err.Error(), "password") {
 		t.Fatalf("err=%v", err)
