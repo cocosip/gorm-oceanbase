@@ -6,7 +6,7 @@ current progress directly.
 **Current progress: 22 / 32 completed, 7 in progress, 3 not started, 0 blocked. Next: complete the
 remaining G22/G39 integration coverage and compatibility validation.**
 
-The current driver dependency is published `go-oceanbase v0.4.0`. With ParseTime enabled, Oracle
+The current driver dependency is published `go-oceanbase v0.4.1`. With ParseTime enabled, Oracle
 zoned timestamp results now use `time.Time`; `TimestampTZ`/`TimestampLTZ` scanners also accept it.
 MySQL time parameter binding truncates nanoseconds to microseconds; the dialect's column defaults
 and automatic timestamp policy remain unchanged. Live acceptance results below are historical
