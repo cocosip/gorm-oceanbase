@@ -90,6 +90,13 @@ Config.Mode (nonzero) > explicit DSN compatibilityMode / nonzero DSNConfig.Compa
   second. Columns can further reduce precision according to server rules. Oracle binding retains
   nanoseconds. The dialect passes user timestamps through without pre-truncation.
 
+## Transactions
+
+The driver bounds `tx.Commit()` by the `BeginTx` context deadline and by `Limits.CommitTimeout`
+(DSN `commitTimeout`, default 10 seconds), whichever expires first. A COMMIT timeout discards the
+physical session and leaves the outcome unknown, so check `errors.Is(err, ob.ErrCommitUnknown)`
+first. Set `DSNConfig.Limits.CommitTimeout` or the DSN option when a different budget is needed.
+
 ## String and time type defaults
 
 MySQL mode follows `gorm.io/driver/mysql` v1.6:

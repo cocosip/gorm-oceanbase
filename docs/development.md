@@ -6,11 +6,13 @@ current progress directly.
 **Current progress: 22 / 32 completed, 7 in progress, 3 not started, 0 blocked. Next: complete the
 remaining G22/G39 integration coverage and compatibility validation.**
 
-The current driver dependency is published `go-oceanbase v0.4.1`. With ParseTime enabled, Oracle
+The current driver dependency is published `go-oceanbase v0.4.2`. With ParseTime enabled, Oracle
 zoned timestamp results now use `time.Time`; `TimestampTZ`/`TimestampLTZ` scanners also accept it.
 MySQL time parameter binding truncates nanoseconds to microseconds; the dialect's column defaults
-and automatic timestamp policy remain unchanged. Live acceptance results below are historical
-and have not been rerun with v0.1.6.
+and automatic timestamp policy remain unchanged. COMMIT is now bounded by the driver's
+`Limits.CommitTimeout` (DSN `commitTimeout`, default 10 seconds); a timed-out COMMIT discards the
+session and reports `ErrCommitUnknown`. Live acceptance results below are historical and have not
+been rerun with v0.1.6.
 
 **Latest live validation round (2026-10-24)**: the dependency was upgraded to published
 `go-oceanbase v0.1.4`, without a local replacement. The standalone `cmd/gorm-obtest` tool ran a

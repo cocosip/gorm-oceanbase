@@ -7,7 +7,7 @@ See [development.md](development.md) for implementation and acceptance status.
 - Module path: `github.com/cocosip/gorm-oceanbase`; package name: `oceanbase`
 - Development baseline: `gorm.io/gorm` v1.31.2 (the current latest version); v1.25+ is a compatibility
   target, with support claims requiring a completed version matrix
-- Driver baseline: `github.com/cocosip/go-oceanbase` **v0.4.1**
+- Driver baseline: `github.com/cocosip/go-oceanbase` **v0.4.2**
 - Go version: 1.26, as required by the underlying driver
 
 ---
@@ -28,6 +28,7 @@ See [development.md](development.md) for implementation and acceptance status.
 | Errors | `*dberrors.Error{Code, SQLState, Message}` preserves original server codes and SQLSTATE | `ErrorTranslator` maps directly by Code (§7) |
 | RowsAffected | Oracle mode requires `MatchedRows`; the driver rejects `ChangedRows` | Validate early and return a configuration error without silently correcting the caller's setting |
 | Generated primary keys | `LastInsertId()` returns `ErrUnsupported` when there is no nonzero insert ID; OUT parameters are supported | Oracle Create must control execution and model key population; basic RETURNING INTO belongs to M2 |
+| Commit timeout (v0.4.2+) | `Limits.CommitTimeout` (DSN `commitTimeout`, default 10 s) bounds the COMMIT exchange; a timed-out COMMIT discards the session and reports `ErrCommitUnknown` with `context.DeadlineExceeded` | GORM default-transaction `Commit` inherits the bound; callers set `DSNConfig.Limits.CommitTimeout` or the DSN option for a different budget |
 | Extensions | ExecBatch, LOBs, cursors, XA, OBProxy routing, full-link diagnostics, etc. | Use native driver APIs, with an optional connection-scope helper and configuration examples (§8) |
 
 ### 1.2 Reference implementations
