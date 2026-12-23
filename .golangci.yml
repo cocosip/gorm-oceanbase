@@ -16,3 +16,11 @@ linters:
     - unparam
     - goconst
     - gocyclo
+
+  exclusions:
+    rules:
+      # Table-driven tests repeat SQL keywords, column names and expected
+      # spellings on purpose; hoisting them into constants hides the assertion.
+      - path: _test\.go
+        linters:
+          - goconst

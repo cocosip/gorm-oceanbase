@@ -21,7 +21,7 @@ env:
   # Build tag for the database acceptance suite (compile-only in CI).
   ACCEPTANCE_TAGS: integration
   # Statement-coverage floor for the library root package; raised only with new tests.
-  COVERAGE_FLOOR: '74'
+  COVERAGE_FLOOR: '90'
 
 jobs:
   test:
