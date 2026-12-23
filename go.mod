@@ -1,9 +1,9 @@
 module github.com/cocosip/gorm-oceanbase
 
-go 1.26.0
+go 1.27.0
 
 require (
-	github.com/cocosip/go-oceanbase v0.4.2
+	github.com/cocosip/go-oceanbase v0.5.0
 	gorm.io/gorm v1.31.2
 )
 
@@ -14,7 +14,7 @@ require (
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
-	github.com/mattn/go-sqlite3 v1.14.53 // indirect
+	github.com/mattn/go-sqlite3 v1.14.55 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 )
