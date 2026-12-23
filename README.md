@@ -18,9 +18,10 @@ An OceanBase database driver for [GORM](https://gorm.io), supporting **MySQL com
 go get github.com/cocosip/gorm-oceanbase
 ```
 
-The development baseline is `gorm.io/gorm` v1.31.2. Support for earlier GORM versions requires a
-separate version matrix before it can be claimed. Driver dependencies are managed in [go.mod](go.mod);
-the versions used for live validation are recorded in the [acceptance results](tests/acceptance/README.md).
+Requires Go 1.27.0 or later, matching the minimum of `go-oceanbase` v0.5.0. The development
+baseline is `gorm.io/gorm` v1.31.2. Support for earlier GORM or Go versions requires a separate
+version matrix before it can be claimed. Driver dependencies are managed in [go.mod](go.mod); the
+versions used for live validation are recorded in the [acceptance results](tests/acceptance/README.md).
 
 ## Quick start
 
@@ -169,6 +170,7 @@ Unmatched errors are returned unchanged; no fuzzy matching is used.
   MySQL/Oracle targets, type coverage, field metadata, migrations, GORM behavior, and live test counts
 - [Design](docs/design.md): architecture, configuration, dual-mode behavior, error translation, and test strategy
 - [Development plan and progress](docs/development.md): tasks, dependencies, and acceptance status
+- [Changelog](CHANGELOG.md): release-by-release changes and verification scope
 
 ## License
 

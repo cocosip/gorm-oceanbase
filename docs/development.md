@@ -12,7 +12,7 @@ MySQL time parameter binding truncates nanoseconds to microseconds; the dialect'
 and automatic timestamp policy remain unchanged. COMMIT is now bounded by the driver's
 `Limits.CommitTimeout` (DSN `commitTimeout`, default 10 seconds); a timed-out COMMIT discards the
 session and reports `ErrCommitUnknown`. Live acceptance results below are historical and have not
-been rerun with v0.1.6.
+been rerun with the current `go-oceanbase v0.5.0` / Go 1.27.0 baseline.
 
 **Latest live validation round (2026-10-24)**: the dependency was upgraded to published
 `go-oceanbase v0.1.4`, without a local replacement. The standalone `cmd/gorm-obtest` tool ran a
