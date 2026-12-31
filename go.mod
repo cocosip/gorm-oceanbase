@@ -3,7 +3,7 @@ module github.com/cocosip/gorm-oceanbase
 go 1.27.0
 
 require (
-	github.com/cocosip/go-oceanbase v0.5.0
+	github.com/cocosip/go-oceanbase v0.5.1
 	gorm.io/gorm v1.31.2
 )
 
