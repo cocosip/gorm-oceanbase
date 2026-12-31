@@ -1,13 +1,14 @@
 # gorm-oceanbase design
 
-This document defines the planned GORM Dialector built on [go-oceanbase](https://github.com/cocosip/go-oceanbase)
+This document defines the GORM Dialector built on [go-oceanbase](https://github.com/cocosip/go-oceanbase)
 (the `database/sql` driver), targeting OceanBase **MySQL compatibility mode** and **Oracle compatibility mode**.
-See [development.md](development.md) for implementation and acceptance status.
+See [changelog.md](changelog.md) for release history and the
+[live acceptance results](../tests/acceptance/README.md) for verified scope.
 
 - Module path: `github.com/cocosip/gorm-oceanbase`; package name: `oceanbase`
 - Development baseline: `gorm.io/gorm` v1.31.2 (the current latest version); v1.25+ is a compatibility
   target, with support claims requiring a completed version matrix
-- Driver baseline: `github.com/cocosip/go-oceanbase` **v0.5.0**
+- Driver baseline: `github.com/cocosip/go-oceanbase` **v0.5.1**
 - Go version: 1.27, as required by the underlying driver
 
 ---
@@ -27,7 +28,7 @@ See [development.md](development.md) for implementation and acceptance status.
 | Parameter binding | Both modes support positional `?` parameters; Oracle also supports named parameters | `BindVarTo` writes `?` in both modes; Oracle `:1` is unnecessary |
 | Errors | `*dberrors.Error{Code, SQLState, Message}` preserves original server codes and SQLSTATE | `ErrorTranslator` maps directly by Code (§7) |
 | RowsAffected | Oracle mode requires `MatchedRows`; the driver rejects `ChangedRows` | Validate early and return a configuration error without silently correcting the caller's setting |
-| Generated primary keys | `LastInsertId()` returns `ErrUnsupported` when there is no nonzero insert ID; OUT parameters are supported | Oracle Create must control execution and model key population; basic RETURNING INTO belongs to M2 |
+| Generated primary keys | `LastInsertId()` returns `ErrUnsupported` when there is no nonzero insert ID; OUT parameters are supported | Oracle Create controls execution and populates model keys through basic RETURNING INTO |
 | Commit timeout (v0.4.2+) | `Limits.CommitTimeout` (DSN `commitTimeout`, default 10 s) bounds the COMMIT exchange; a timed-out COMMIT discards the session and reports `ErrCommitUnknown` with `context.DeadlineExceeded` | GORM default-transaction `Commit` inherits the bound; callers set `DSNConfig.Limits.CommitTimeout` or the DSN option for a different budget |
 | Extensions | ExecBatch, LOBs, cursors, XA, OBProxy routing, full-link diagnostics, etc. | Use native driver APIs, with an optional connection-scope helper and configuration examples (§8) |
 
@@ -55,7 +56,6 @@ gorm-oceanbase/
 ├── migrator_oracle.go    # Oracle Migrator (ALL_TAB_COLUMNS / ALL_CONSTRAINTS / ALL_INDEXES, etc.)
 ├── error_translator.go   # dberrors.Error → gorm.ErrDuplicatedKey, etc.
 ├── version.go            # Version detection/parsing ("5.7.25-OceanBase_CE-v4.2.1…")
-├── options.go            # Optional WithPinnedConn bridge and transaction boundary checks
 ├── docs/design.md        # This document
 └── tests/integration/    # Integration tests: integration build tag and DSNs from environment variables
 ```
@@ -167,8 +167,8 @@ Input configuration: explicit DSN compatibilityMode (including auto), or nonzero
   do not assume gorm.Open creates only one physical connection. Do not try to mutate configuration
   already copied by the temporary Connector. No new PinnedMode API or driver PR is needed.
 - A GORM DB cannot mix tenant modes. The final internal Connector's concrete Mode and `ErrCompatibilityModeMismatch`
-  enforce this on later physical connections. During M1, before Oracle delivery, detecting Oracle must
-  return an explicit unsupported error rather than applying MySQL behavior.
+  enforce this on later physical connections. Detecting ORACLE through `compatibilityMode=auto` pins Oracle
+  mode; unknown values and probe failures still fail initialization.
 
 ### 4.2 Time and external connection configuration
 
@@ -201,7 +201,7 @@ Input configuration: explicit DSN compatibilityMode (including auto), or nonzero
 | NowFunc (record in Apply, install in Initialize) | Truncate to `DefaultDatetimePrecision` | Truncate to microseconds (TIMESTAMP default precision 6) |
 | LIMIT/OFFSET | Native | Rewrite `ClauseBuilders["LIMIT"]` as `OFFSET n ROWS FETCH FIRST m ROWS ONLY` |
 | ON CONFLICT | `ON DUPLICATE KEY UPDATE`, including `excluded` → `VALUES(col)` as in the mysql driver | Oracle Create selects MERGE or INSERT RETURNING by primary key/conflict target; limits in §5.3 |
-| Batch inserts (`Create(&slice)`/CreateBatchSize) | Native multirow `VALUES (...),(...)` | Create builds full INSERT ALL statements; rows needing generated keys use individual INSERT RETURNING INTO, preserving order (M2) |
+| Batch inserts (`Create(&slice)`/CreateBatchSize) | Native multirow `VALUES (...),(...)` | Create builds full INSERT ALL statements; rows needing generated keys use individual INSERT RETURNING INTO, preserving order |
 | FOR SHARE | `FOR SHARE`/`LOCK IN SHARE MODE`, version-dependent | `FOR UPDATE`; document the change in shared-lock semantics |
 | SavePoint | `SAVEPOINT` / `ROLLBACK TO SAVEPOINT` | Same |
 | `Explain` | `logger.ExplainSQL(sql, nil, '\'', vars...)` | Same; both use `?` placeholders |
@@ -255,9 +255,10 @@ limit every unsized string to 191.
   [independent comparison](../tests/acceptance/driverissues/oracle-ddl-support.md). Use the validated
   NCHAR/NVARCHAR2/CLOB and OBJECT paths for their documented purposes. Explicit SQL type tags still
   pass through unchanged and do not expand server support.
-- ParseTime handles ordinary DATE/TIMESTAMP reads into `time.Time`. Time zone/local time zone results
-  require matching driver Scanner types or equivalent lossless paths; do not promise automatic mapping
-  of every TIMESTAMP variant to `time.Time`.
+- ParseTime handles ordinary DATE/TIMESTAMP reads and Oracle `TIMESTAMP WITH TIME ZONE` /
+  `TIMESTAMP WITH LOCAL TIME ZONE` results as `time.Time`. Zoned values retain their explicit offset,
+  and local time zone values use the configured location. `TimestampTZ`/`TimestampLTZ` fields still
+  accept these results, but `time.Time` cannot preserve the original textual fractional-second scale.
 
 ### 5.3 Oracle Create, defaults, and upsert
 
@@ -276,7 +277,8 @@ BuildClauses or append a full INSERT ALL after a VALUES builder has already emit
    and a safe INSERT ALL representation. Execute rows individually when column sets differ, rows
    contain only defaults, or batching is unsafe. Generated keys require single-row INSERT RETURNING
    INTO and population of original records, never inferred contiguous IDs. Preserve input order and
-   the current transaction. Defaults, mixed explicit/generated IDs, and associations are M2 acceptance items.
+   the current transaction. Defaults, mixed explicit/generated IDs, and associations are covered by
+   the acceptance suite.
 3. **MERGE**: resolve ON CONFLICT match columns, using the complete model primary key when unspecified.
    Reject missing targets; targets require uniqueness. Build insert/update branches by column and
    exclude ON columns from `UpdateAll`. Reject explicit ON-column updates without silently removing
@@ -292,12 +294,12 @@ BuildClauses or append a full INSERT ALL after a VALUES builder has already emit
    this applies to explicit calls and `Save(&slice)` too. New association IDs must be available before
    foreign-key or join-table writes. Route mixed new/existing records individually in input order.
    Propagate unique conflicts without replaying writes or finding/merging associations by other unique keys.
-5. **M2 upsert limits**: MERGE requires a supplied or preallocated primary key and does not promise to
+5. **Upsert limits**: MERGE requires a supplied or preallocated primary key and does not promise to
    return server-generated keys. Reject non-primary unique targets requiring generated/populated keys
    before the callback's DML and direct callers to preallocate keys (§6); rule 4 cannot bypass this.
    MERGE matching non-primary columns does not populate an existing row's key; the input ID is not a
    queried target-row ID. Non-primary database-default output, generic clause.Returning, and
-   Update/Delete RETURNING belong to M3.
+   Update/Delete RETURNING remain future enhancements.
 6. **Failure semantics**: propagate unsupported RETURNING or output decoding errors without falling
    back to LastInsertId, MAX(id), or reinsertion. Default transactions roll back on errors. Without
    default transactions, earlier successful hooks, association writes, or batch writes may already
@@ -305,11 +307,11 @@ BuildClauses or append a full INSERT ALL after a VALUES builder has already emit
 
 ---
 
-## 6. Oracle primary key generation and population (required for M2)
+## 6. Oracle primary key generation and population
 
 The driver provides SQL execution and OUT parameters; the dialect owns table DDL, generation strategy,
 and model population. Oracle cannot rely on MySQL LastInsertId, and querying by an unknown key cannot
-retrieve it. M2 must implement basic primary key RETURNING INTO without driver changes.
+retrieve it. The dialect implements basic primary key RETURNING INTO without driver changes.
 
 ### 6.1 IDENTITY
 
@@ -378,7 +380,8 @@ Follow actual driver signatures: ExecBatch accepts Execer; the Session used by L
 metadata supports non-nil `*sql.Conn` or `*sql.Tx`; XA requires a pinned connection and cannot mix with
 local sql.Tx. Use existing APIs directly rather than requiring a new connection for every extension.
 
-Optional `options.go` provides only:
+An optional future `options.go` helper would provide only this entry point (not implemented in the
+current release):
 
 ```go
 // WithPinnedConn reuses the current *sql.Conn or borrows from a plain pool; it rejects transaction contexts.
@@ -393,7 +396,7 @@ func WithPinnedConn[T any](db *gorm.DB, fn func(ctx context.Context, conn *sql.C
   current `*sql.Tx` directly to retain commit/rollback boundaries; reject if it cannot be obtained.
 - XAStart/End/Prepare and other operations on one branch must share a single pinned-connection scope.
   LOB/cursor handles must not outlive their owning connection or transaction.
-- M3 examples cover write-then-rollback, avoiding extra borrowing from single-connection pools,
+- Future examples cover write-then-rollback, avoiding extra borrowing from single-connection pools,
   context cancellation, and rejection of XA/local transaction mixing. Do not add duplicate driver wrappers.
 
 ## 9. Milestones
@@ -432,15 +435,15 @@ func WithPinnedConn[T any](db *gorm.DB, fn func(ctx context.Context, conn *sql.C
 | --- | --- | --- |
 | R1 | Mistaking a MySQL compatibility prefix or Oracle compatibility-view version for the OB version | Query actual ob_version() in both modes, with FROM dual for Oracle; limit MySQL VERSION() fallback and parse the OceanBase marker; disable unconfirmed features for unknown versions |
 | R2 | Oracle identifier case: snake_case models versus automatic uppercase folding | Uppercase unquoted identifiers in QuoteTo; document prominently and cover in integration tests |
-| R3 | Changing only VALUES/ON CONFLICT builders can leave an INSERT prefix or skip upsert | Replace gorm:create in M2 and build/execute complete statements; snapshot prefixes, defaults, conflicts, and batches |
-| R4 | The driver is still under development, as noted in its README | Use the remote module via `go get github.com/cocosip/go-oceanbase` without replace; depend on stable Config/DSN/dberrors/types APIs and update versions for incompatible driver changes |
+| R3 | Changing only VALUES/ON CONFLICT builders can leave an INSERT prefix or skip upsert | Replace gorm:create and build/execute complete statements; snapshot prefixes, defaults, conflicts, and batches |
+| R4 | The driver API may evolve between releases | Use the remote module via `go get github.com/cocosip/go-oceanbase` without replace; depend on stable Config/DSN/dberrors/types APIs and update versions for incompatible driver changes |
 | R5 | Mixed modes/multiple tenants sharing one pool | Explicitly unsupported; Initialize fixes the mode and driver ErrCompatibilityModeMismatch enforces it |
 | R6 | Profile 5 truncates TIME fractions; driver ParseTime=false causes time.Time scan failures | Apply profile 8 and ParseTime=true before creating the final Connector; preserve explicit 5 and test differences; test TIME and DATETIME separately |
-| R7 | Default GORM Create returns ErrUnsupported without an Oracle insert ID; querying by an unknown key cannot work | Include basic key RETURNING INTO in M2; retrieve generated batch IDs per row and prohibit write replay |
+| R7 | Default GORM Create returns ErrUnsupported without an Oracle insert ID; querying by an unknown key cannot work | Implement basic key RETURNING INTO; retrieve generated batch IDs per row and prohibit write replay |
 | R8 | Substituting NULL for defaults or batching mixed IDs changes data semantics | Omit defaulted columns, preserve explicit NULL, and build per row or by adjacent identical column sets |
 | R9 | Injecting configuration after NewConnector copies it, or trying to write it into an external pool | Parse, detect, and merge before final internal pool creation; define separate explicit prerequisites for external pools |
 | R10 | NUMBER(19) cannot cover uint64; Object/Array types and query paths have prerequisites | Use NUMBER(20,0) for uint64; require custom SQL type tags and server preparation; validate actual server storage boundaries |
 | R11 | Extension bridges can escape the current GORM transaction by borrowing another connection | WithPinnedConn rejects transactions; reuse sql.Tx directly inside them; test rollback, single-connection pools, and wrappers |
 | R12 | IDENTITY's 4.2.1 threshold and minimum GORM version lack live acceptance | Keep them pending validation; claim support only after a real version matrix, never based on documentation changes |
 | R13 | GORM closes an attached external pool after Initialize fails | Delay candidate attachment, detach on early-attachment failure paths, and test caller pool/transaction usability through gorm.Open |
-| R14 | Automatic association ON CONFLICT conflicts with generated keys | Use INSERT RETURNING for missing generated values targeting the primary key, MERGE for supplied keys; include every association type, mixed records, and Save(slice) in M2 |
+| R14 | Automatic association ON CONFLICT conflicts with generated keys | Use INSERT RETURNING for missing generated values targeting the primary key, MERGE for supplied keys; include every association type, mixed records, and Save(slice) in tests |
